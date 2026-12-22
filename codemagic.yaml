@@ -1,0 +1,77 @@
+workflows:
+  detective-android:
+    name: DETECTIVE Android APK
+    max_build_duration: 60
+    environment:
+      node: 22
+      java: 21
+    scripts:
+      - name: Select and verify JDK 21
+        script: |
+          set -euo pipefail
+          if [ "$(uname -s)" = "Darwin" ]; then
+            JAVA_21_HOME="$(/usr/libexec/java_home -v 21 2>/dev/null || true)"
+            if [ -z "$JAVA_21_HOME" ]; then
+              echo "ERROR: JDK 21 is not installed on this Codemagic macOS machine."
+              /usr/libexec/java_home -V || true
+              exit 1
+            fi
+            export JAVA_HOME="$JAVA_21_HOME"
+          else
+            if [ -d "/usr/lib/jvm/java-21-openjdk-amd64" ]; then
+              export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-amd64"
+            elif [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/javac" ]; then
+              :
+            else
+              echo "ERROR: Could not locate JDK 21 on this build machine."
+              exit 1
+            fi
+          fi
+          export PATH="$JAVA_HOME/bin:$PATH"
+          echo "JAVA_HOME=$JAVA_HOME"
+          java -version
+          javac -version
+          javac -version 2>&1 | grep -E 'javac 21([.]|$)'
+      - name: Install dependencies
+        script: npm ci || npm install --include=dev
+      - name: Run game logic tests
+        script: npm test
+      - name: Build web application
+        script: npm run build
+      - name: Add Android platform if not present
+        script: |
+          if [ ! -d android ]; then npx cap add android; fi
+      - name: Sync Capacitor Android
+        script: npx cap sync android
+      - name: Build debug APK with verified JDK 21
+        script: |
+          set -euo pipefail
+          if [ "$(uname -s)" = "Darwin" ]; then
+            export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+          fi
+          export PATH="$JAVA_HOME/bin:$PATH"
+          cd android
+          ./gradlew --stop || true
+          ./gradlew --version
+          ./gradlew --no-daemon --stacktrace assembleDebug
+    artifacts:
+      - android/app/build/outputs/apk/debug/*.apk
+  detective-ios:
+    name: DETECTIVE iOS
+    max_build_duration: 60
+    environment:
+      node: 22
+      xcode: latest
+    scripts:
+      - name: Install dependencies
+        script: npm install --include=dev
+      - name: Run tests and build
+        script: npm test && npm run build
+      - name: Add and sync iOS
+        script: |
+          if [ ! -d ios ]; then npx cap add ios; fi
+          npx cap sync ios
+      - name: Build iOS archive
+        script: xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -archivePath build/DETECTIVE.xcarchive archive CODE_SIGNING_ALLOWED=NO
+    artifacts:
+      - build/DETECTIVE.xcarchive
