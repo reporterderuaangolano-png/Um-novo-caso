@@ -1,0 +1,10 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const out = path.join(root, 'www');
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(path.join(out, 'assets'), { recursive: true });
+fs.copyFileSync(path.join(root, 'src', 'index.html'), path.join(out, 'index.html'));
+fs.copyFileSync(path.join(root, 'manifest.webmanifest'), path.join(out, 'manifest.webmanifest'));
+fs.cpSync(path.join(root, 'public', 'assets'), path.join(out, 'assets'), { recursive: true });
+console.log('DETECTIVE compilado para www/ (HTML, manifesto e recursos locais).');

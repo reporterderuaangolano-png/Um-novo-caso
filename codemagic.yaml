@@ -1,0 +1,78 @@
+workflows:
+  detective-android:
+    name: DETECTIVE Android APK — Fusão 1.2.0
+    max_build_duration: 60
+    environment:
+      node: 22
+      java: 21
+    scripts:
+      - name: Confirmar JDK 21
+        script: |
+          set -euo pipefail
+          if [ "$(uname -s)" = "Darwin" ]; then
+            export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+          fi
+          export PATH="$JAVA_HOME/bin:$PATH"
+          echo "JAVA_HOME=$JAVA_HOME"
+          java -version
+          javac -version 2>&1 | grep -E 'javac 21([.]|$)'
+      - name: Instalar dependências
+        script: npm install --include=dev
+      - name: Testar os 81 casos e a migração
+        script: npm test
+      - name: Preparar aplicação Web
+        script: npm run build
+      - name: Adicionar plataforma Android se necessário
+        script: |
+          set -euo pipefail
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+      - name: Garantir actualização da aplicação instalada
+        script: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('android/app/build.gradle')
+          if p.exists():
+              s = p.read_text()
+              s = re.sub(r'versionCode\s+\d+', 'versionCode 3', s, count=1)
+              s = re.sub(r"versionName\s+['\"][^'\"]*['\"]", "versionName '1.2.0'", s, count=1)
+              p.write_text(s)
+          else:
+              raise SystemExit('Não foi encontrado android/app/build.gradle')
+          PY
+      - name: Compilar APK debug com JVM confirmada
+        script: |
+          set -euo pipefail
+          if [ "$(uname -s)" = "Darwin" ]; then
+            export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+          fi
+          export PATH="$JAVA_HOME/bin:$PATH"
+          cd android
+          ./gradlew --stop || true
+          ./gradlew --version | tee /tmp/detective-gradle-version.txt
+          grep -E 'JVM:.*21' /tmp/detective-gradle-version.txt
+          ./gradlew --no-daemon --stacktrace assembleDebug
+    artifacts:
+      - android/app/build/outputs/apk/debug/*.apk
+
+  detective-ios:
+    name: DETECTIVE iOS — Fusão 1.2.0
+    max_build_duration: 60
+    environment:
+      node: 22
+      xcode: latest
+    scripts:
+      - name: Instalar dependências
+        script: npm install --include=dev
+      - name: Testar e preparar aplicação
+        script: npm test && npm run build
+      - name: Adicionar e sincronizar iOS
+        script: |
+          if [ ! -d ios ]; then npx cap add ios; fi
+          npx cap sync ios
+      - name: Criar arquivo iOS sem assinatura
+        script: xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -archivePath build/DETECTIVE.xcarchive archive CODE_SIGNING_ALLOWED=NO
+    artifacts:
+      - build/DETECTIVE.xcarchive

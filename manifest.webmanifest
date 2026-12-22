@@ -1,0 +1,16 @@
+{
+  "name": "DETECTIVE — O Caso é Seu",
+  "short_name": "DETECTIVE",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0e2027",
+  "theme_color": "#0e2027",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
